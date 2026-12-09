@@ -22,6 +22,13 @@
       "when": 1755371277383,
       "tag": "0002_broken_doctor_strange",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796824962842,
+      "tag": "0003_dark_spot",
+      "breakpoints": true
     }
   ]
 }

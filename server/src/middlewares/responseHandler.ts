@@ -45,7 +45,7 @@ export class ResponseHandler {
         data?: T,
         message: string = "Resource created successfully"
     ): Response {
-        return this.success(c, data, message, 201);
+        return ResponseHandler.success(c, data, message, 201);
     }
 
     /**
@@ -58,7 +58,7 @@ export class ResponseHandler {
         c: Context,
         message: string = "Operation completed successfully"
     ): Response {
-        return this.success(c, undefined, message, 204);
+        return ResponseHandler.success(c, undefined, message, 204);
     }
 
     /**
