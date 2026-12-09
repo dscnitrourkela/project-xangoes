@@ -1,5 +1,5 @@
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://postgres:postgres@localhost:5432/xangoes";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { ManualPaymentProvider } from "@/services/payment/manual.provider";
 import { OnlineGatewayProvider } from "@/services/payment/onlineGateway.provider";
 import { paymentService } from "@/services/payment/payment.service";

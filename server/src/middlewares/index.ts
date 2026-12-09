@@ -10,5 +10,3 @@ export {
 export { errorHandler, notFoundHandler } from './errorHandler';
 export { validateRequest } from './schemaValidator';
 export { authenticateUser, requireAuth, requireAdmin } from './auth';
-export { rateLimit } from './rateLimit';
-export { requestIdMiddleware } from './requestId';

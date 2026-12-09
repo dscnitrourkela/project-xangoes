@@ -7,10 +7,9 @@
         "moduleResolution": "bundler",
         "target": "ES2022",
         "module": "ESNext",
-        "types": ["bun", "node"],
+        "types": ["bun"],
         "paths": {
             "@/*": ["./src/*"]
         }
-    },
-    "include": ["src/**/*", "test/**/*"]
+    }
 }
