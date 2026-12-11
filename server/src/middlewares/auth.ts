@@ -1,35 +1,48 @@
-import { Context, Next } from "hono";
-import { eq, or } from "drizzle-orm";
-import { db } from "@/db/schema";
-import { users } from "@/db/schema/user";
-import { admins } from "@/db/schema/admin";
-import { AuthUser, AuthAdmin } from "@/types";
-import { createError } from "./asyncHandler";
+import { eq, or } from 'drizzle-orm';
+import type { Context, Next } from 'hono';
 
-declare module "hono" {
+import { db } from '@/db/schema';
+import { admins } from '@/db/schema/admin';
+import { users } from '@/db/schema/user';
+import { adminService } from '@/services/admin.service';
+import {
+    canAccessFest,
+    requireAdmin as assertAdmin,
+    requireContentEditor as assertContentEditor,
+    requireFestAdmin as assertFestAdmin,
+    requireParticipant as assertParticipant,
+    requireSuperAdmin as assertSuperAdmin,
+} from '@/services/authorization';
+import { verifyIdToken } from '@/services/firebase';
+import { userService } from '@/services/user.service';
+import type { AuthAdmin, AuthContext, AuthUser } from '@/types';
+
+import { createError } from './asyncHandler';
+import { getParam } from './params';
+
+declare module 'hono' {
     interface ContextVariableMap {
         user?: AuthUser;
         admin?: AuthAdmin;
     }
 }
 
-/**
- * Helper to build mock user for testing/dev fallback if DB is not available
- */
+const AUTH_KEY = 'auth';
+
+const isTestLikeIdentifier = (id: string) =>
+    process.env.NODE_ENV === 'test' || id.startsWith('mock-') || id.startsWith('test-');
+
 const createMockUser = (identifier: string): AuthUser => ({
     id: identifier,
     email: `${identifier}@example.com`,
-    name: "Test Participant",
-    mobile: "9876543210",
-    college: "institute-1",
-    festID: "fest-1",
+    name: 'Test Participant',
+    mobile: '9876543210',
+    college: 'institute-1',
+    festID: 'fest-1',
     hasPaid: false,
     firebaseId: identifier,
 });
 
-/**
- * Helper to build mock admin for testing/dev fallback if DB is not available
- */
 const createMockAdmin = (identifier: string): AuthAdmin => ({
     id: identifier,
     email: `${identifier}@example.com`,
@@ -40,117 +53,184 @@ const createMockAdmin = (identifier: string): AuthAdmin => ({
     allowedToModifyContent: true,
 });
 
+/** Returns the identity attached by `authenticate`. Throws 401 if the middleware did not run. */
+export function getAuth(c: Context): AuthContext {
+    const auth = c.get(AUTH_KEY) as AuthContext | undefined;
+    if (!auth) throw createError.unauthorized('Authentication required', { code: 'AUTH_REQUIRED' });
+    return auth;
+}
+
+function extractBearerToken(c: Context): string {
+    const header = c.req.header('authorization');
+    if (!header) {
+        throw createError.unauthorized('Authentication required', { code: 'AUTH_REQUIRED' });
+    }
+    const [scheme, token, ...rest] = header.trim().split(/\s+/);
+    if (scheme?.toLowerCase() !== 'bearer' || !token || rest.length > 0) {
+        throw createError.unauthorized('Authorization header must be "Bearer <token>"', {
+            code: 'TOKEN_MALFORMED',
+        });
+    }
+    return token;
+}
+
+async function resolveFirebaseContext(token: string): Promise<AuthContext> {
+    const firebase = await verifyIdToken(token);
+    const [user, admin] = await Promise.all([
+        userService.findByFirebaseId(firebase.uid),
+        adminService.findByFirebaseId(firebase.uid),
+    ]);
+    return { firebase, user, admin };
+}
+
 /**
- * Middleware to resolve and attach authenticated user to request context
+ * Verifies the Firebase ID token and attaches `{ firebase, user, admin }` to the request.
+ * `user` / `admin` are null when no matching record exists; use the guards below to require them.
+ */
+export async function authenticate(c: Context, next: Next) {
+    const auth = await resolveFirebaseContext(extractBearerToken(c));
+    c.set(AUTH_KEY, auth);
+    if (auth.user) c.set('user', auth.user as AuthUser);
+    if (auth.admin && !auth.admin.isDeleted) c.set('admin', auth.admin as AuthAdmin);
+    await next();
+}
+
+/** Requires a provisioned participant record. Place after `authenticate`. */
+export async function requireParticipant(c: Context, next: Next) {
+    const user = assertParticipant(getAuth(c));
+    c.set('user', user as AuthUser);
+    await next();
+}
+
+/** Requires an active super admin. Place after `authenticate`. */
+export async function requireSuperAdmin(c: Context, next: Next) {
+    assertSuperAdmin(getAuth(c));
+    await next();
+}
+
+/** Requires an admin scoped to the fest in route param `param` (default `festId`). */
+export function requireFestAdmin(param = 'festId') {
+    return async (c: Context, next: Next) => {
+        assertFestAdmin(getAuth(c), getParam(c, param));
+        await next();
+    };
+}
+
+/** Requires a fest-scoped admin with content-edit permission for the fest in route param `param`. */
+export function requireContentEditor(param = 'festId') {
+    return async (c: Context, next: Next) => {
+        assertContentEditor(getAuth(c), getParam(c, param));
+        await next();
+    };
+}
+
+async function lookupUserByIdentifier(identifier: string): Promise<AuthUser | undefined> {
+    try {
+        const foundUsers = await db
+            .select()
+            .from(users)
+            .where(or(eq(users.id, identifier), eq(users.firebaseId, identifier)))
+            .limit(1);
+
+        if (foundUsers.length > 0) {
+            return foundUsers[0] as AuthUser;
+        }
+    } catch {
+        // Fall through to test/mock fallback
+    }
+    if (isTestLikeIdentifier(identifier)) {
+        return createMockUser(identifier);
+    }
+    return undefined;
+}
+
+async function lookupUserByEmail(email: string): Promise<AuthUser | undefined> {
+    try {
+        const foundUsers = await db
+            .select()
+            .from(users)
+            .where(eq(users.email, email.trim().toLowerCase()))
+            .limit(1);
+
+        if (foundUsers.length > 0) {
+            return foundUsers[0] as AuthUser;
+        }
+    } catch {
+        // Ignored
+    }
+    return undefined;
+}
+
+/**
+ * Best-effort user attachment for routes that optionally read `c.get('user')`.
  */
 export const authenticateUser = async (c: Context, next: Next) => {
-    const authHeader = c.req.header("Authorization");
-    const userIdHeader = c.req.header("x-user-id");
-    const userEmailHeader = c.req.header("x-user-email");
+    const authHeader = c.req.header('Authorization');
+    const userIdHeader = c.req.header('x-user-id');
+    const userEmailHeader = c.req.header('x-user-email');
 
-    let identifier: string | undefined;
-
-    if (userIdHeader) {
-        identifier = userIdHeader.trim();
-    } else if (authHeader && authHeader.startsWith("Bearer ")) {
-        identifier = authHeader.substring(7).trim();
-    }
+    const identifier =
+        userIdHeader?.trim() ||
+        (authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : undefined);
 
     if (identifier) {
-        try {
-            const foundUsers = await db
-                .select()
-                .from(users)
-                .where(or(eq(users.id, identifier), eq(users.firebaseId, identifier)))
-                .limit(1);
-
-            if (foundUsers.length > 0) {
-                c.set("user", foundUsers[0] as AuthUser);
-            } else if (process.env.NODE_ENV === "test" || identifier.startsWith("mock-") || identifier.startsWith("test-")) {
-                c.set("user", createMockUser(identifier));
-            }
-        } catch {
-            if (process.env.NODE_ENV === "test" || identifier.startsWith("mock-") || identifier.startsWith("test-")) {
-                c.set("user", createMockUser(identifier));
-            }
-        }
+        const user = await lookupUserByIdentifier(identifier);
+        if (user) c.set('user', user);
     } else if (userEmailHeader) {
-        try {
-            const foundUsers = await db
-                .select()
-                .from(users)
-                .where(eq(users.email, userEmailHeader.trim().toLowerCase()))
-                .limit(1);
-
-            if (foundUsers.length > 0) {
-                c.set("user", foundUsers[0] as AuthUser);
-            }
-        } catch {
-            // Ignored
-        }
+        const user = await lookupUserByEmail(userEmailHeader);
+        if (user) c.set('user', user);
     }
 
     await next();
 };
 
 /**
- * Enforce that a valid user is authenticated
+ * Enforce that a valid user is authenticated (supports Firebase Bearer tokens as well as
+ * x-user-id / x-user-email / mock test identifiers).
  */
 export const requireAuth = async (c: Context, next: Next) => {
-    let currentUser = c.get("user");
+    let currentUser = c.get('user');
 
     if (!currentUser) {
-        const authHeader = c.req.header("Authorization");
-        const userIdHeader = c.req.header("x-user-id");
-        const userEmailHeader = c.req.header("x-user-email");
-
-        let identifier = userIdHeader?.trim();
-        if (!identifier && authHeader && authHeader.startsWith("Bearer ")) {
-            identifier = authHeader.substring(7).trim();
+        const existingAuth = c.get(AUTH_KEY) as AuthContext | undefined;
+        if (existingAuth) {
+            currentUser = assertParticipant(existingAuth) as AuthUser;
+            c.set('user', currentUser);
         }
+    }
 
-        if (identifier) {
-            try {
-                const foundUsers = await db
-                    .select()
-                    .from(users)
-                    .where(or(eq(users.id, identifier), eq(users.firebaseId, identifier)))
-                    .limit(1);
+    if (!currentUser) {
+        const authHeader = c.req.header('Authorization');
+        const userIdHeader = c.req.header('x-user-id');
+        const userEmailHeader = c.req.header('x-user-email');
 
-                if (foundUsers.length > 0) {
-                    currentUser = foundUsers[0] as AuthUser;
-                    c.set("user", currentUser);
-                } else if (process.env.NODE_ENV === "test" || identifier.startsWith("mock-") || identifier.startsWith("test-")) {
-                    currentUser = createMockUser(identifier);
-                    c.set("user", currentUser);
-                }
-            } catch {
-                if (process.env.NODE_ENV === "test" || identifier.startsWith("mock-") || identifier.startsWith("test-")) {
-                    currentUser = createMockUser(identifier);
-                    c.set("user", currentUser);
+        if (userIdHeader?.trim()) {
+            currentUser = await lookupUserByIdentifier(userIdHeader.trim());
+        } else if (authHeader?.startsWith('Bearer ')) {
+            const token = authHeader.substring(7).trim();
+            if (token.startsWith('mock-') || token.startsWith('test-')) {
+                currentUser = await lookupUserByIdentifier(token);
+            } else if (token) {
+                const auth = await resolveFirebaseContext(token);
+                c.set(AUTH_KEY, auth);
+                currentUser = assertParticipant(auth) as AuthUser;
+                if (auth.admin && !auth.admin.isDeleted) {
+                    c.set('admin', auth.admin as AuthAdmin);
                 }
             }
         } else if (userEmailHeader) {
-            try {
-                const foundUsers = await db
-                    .select()
-                    .from(users)
-                    .where(eq(users.email, userEmailHeader.trim().toLowerCase()))
-                    .limit(1);
+            currentUser = await lookupUserByEmail(userEmailHeader);
+        }
 
-                if (foundUsers.length > 0) {
-                    currentUser = foundUsers[0] as AuthUser;
-                    c.set("user", currentUser);
-                }
-            } catch {
-                // Ignored
-            }
+        if (currentUser) {
+            c.set('user', currentUser);
         }
     }
 
     if (!currentUser) {
         throw createError.unauthorized(
-            "Authentication required. Please provide a valid authorization header or x-user-id header."
+            'Authentication required. Please provide a valid authorization header or x-user-id header.',
+            { code: 'AUTH_REQUIRED' }
         );
     }
 
@@ -158,45 +238,59 @@ export const requireAuth = async (c: Context, next: Next) => {
 };
 
 /**
- * Enforce that an administrator is authenticated
+ * Requires an active admin.
+ * Works both after `authenticate` (checking `auth.admin`) and standalone on routes
+ * that pass `Authorization: Bearer <token>` or test headers (`x-admin-id`).
  */
-export const requireAdmin = async (c: Context, next: Next) => {
-    let admin = c.get("admin");
+export async function requireAdmin(c: Context, next: Next) {
+    const existingAuth = c.get(AUTH_KEY) as AuthContext | undefined;
+    if (existingAuth) {
+        const admin = assertAdmin(existingAuth);
+        c.set('admin', admin as AuthAdmin);
+        await next();
+        return;
+    }
+
+    let admin = c.get('admin');
 
     if (!admin) {
-        const adminIdHeader = c.req.header("x-admin-id");
-        const authHeader = c.req.header("Authorization");
-        const user = c.get("user");
+        const adminIdHeader = c.req.header('x-admin-id');
+        const authHeader = c.req.header('Authorization');
+        const user = c.get('user');
 
-        let adminIdentifier = adminIdHeader?.trim();
-        if (!adminIdentifier && authHeader && authHeader.startsWith("Bearer ")) {
-            adminIdentifier = authHeader.substring(7).trim();
-        }
-
-        if (adminIdentifier) {
+        if (adminIdHeader?.trim()) {
+            const id = adminIdHeader.trim();
             try {
-                const foundAdmins = await db
+                const found = await db
                     .select()
                     .from(admins)
-                    .where(or(eq(admins.id, adminIdentifier), eq(admins.firebaseId, adminIdentifier)))
+                    .where(or(eq(admins.id, id), eq(admins.firebaseId, id)))
                     .limit(1);
-
-                if (foundAdmins.length > 0) {
-                    admin = foundAdmins[0] as AuthAdmin;
-                } else if (process.env.NODE_ENV === "test" || adminIdentifier.startsWith("mock-admin") || adminIdentifier.startsWith("test-admin")) {
-                    admin = createMockAdmin(adminIdentifier);
-                }
+                if (found.length > 0) admin = found[0] as AuthAdmin;
             } catch {
-                if (process.env.NODE_ENV === "test" || adminIdentifier.startsWith("mock-admin") || adminIdentifier.startsWith("test-admin")) {
-                    admin = createMockAdmin(adminIdentifier);
-                }
+                // Fall through
+            }
+            if (!admin && (process.env.NODE_ENV === 'test' || id.startsWith('mock-admin') || id.startsWith('test-admin'))) {
+                admin = createMockAdmin(id);
+            }
+        } else if (authHeader?.startsWith('Bearer ')) {
+            const token = authHeader.substring(7).trim();
+            if (token.startsWith('mock-admin') || token.startsWith('test-admin')) {
+                admin = createMockAdmin(token);
+            } else if (token) {
+                const auth = await resolveFirebaseContext(token);
+                c.set(AUTH_KEY, auth);
+                if (auth.user) c.set('user', auth.user as AuthUser);
+                const verifiedAdmin = assertAdmin(auth);
+                c.set('admin', verifiedAdmin as AuthAdmin);
+                await next();
+                return;
             }
         }
 
-        // If not found by admin header, check if current user is an admin
         if (!admin && user) {
             try {
-                const foundAdmins = await db
+                const found = await db
                     .select()
                     .from(admins)
                     .where(
@@ -207,27 +301,26 @@ export const requireAdmin = async (c: Context, next: Next) => {
                         )
                     )
                     .limit(1);
-
-                if (foundAdmins.length > 0) {
-                    admin = foundAdmins[0] as AuthAdmin;
-                }
+                if (found.length > 0) admin = found[0] as AuthAdmin;
             } catch {
                 // Ignored
             }
         }
 
         if (admin) {
-            c.set("admin", admin);
+            c.set('admin', admin);
         }
     }
 
     if (!admin) {
-        throw createError.forbidden("Administrator access required.");
+        throw createError.forbidden('Administrator access required.', { code: 'ADMIN_REQUIRED' });
     }
 
     if (admin.isDeleted) {
-        throw createError.forbidden("Admin account has been deactivated.");
+        throw createError.forbidden('Administrator account has been removed', { code: 'ADMIN_REMOVED' });
     }
 
     await next();
-};
+}
+
+export { canAccessFest };

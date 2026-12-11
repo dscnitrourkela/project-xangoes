@@ -126,6 +126,7 @@ server/
 - **[Drizzle ORM](https://orm.drizzle.team/)** & **[drizzle-kit](https://orm.drizzle.team/kit-docs/overview)** - Next-generation ORM and migration tool
 - **[PostgreSQL](https://www.postgresql.org/)** via `pg` - Relational datastore
 - **[Zod](https://zod.dev/)** (v4) - Request validation and runtime type assertion
+- **[Firebase Admin SDK](https://firebase.google.com/docs/admin/setup)** - Verifies Firebase ID tokens (JWTs, with revocation check) on every protected request
 
 ---
 
@@ -202,10 +203,28 @@ Every endpoint returns a consistent JSON envelope conforming to `ApiResponse<T>`
 - `GET /health` - Basic health ping returning status and timestamp
 - `GET /health/detailed` - Detailed system uptime, memory usage, and process status
 
-### 2. Authentication (`/auth`)
-- `POST /auth/login` - Authenticates user credentials (validates `email`, `password`, optional `role`)
-- `POST /auth/sign-up` - Registers new user (validates `name`, `email`, `mobile`, `password`, optional `role`)
-- `GET /auth/me` - Resolves current user from Bearer token (`Authorization: Bearer <token>`)
+### 2. Authentication & Access Control (`/auth`, `/users`, `/admins`, `/fests`)
+
+All endpoints below require `Authorization: Bearer <Firebase ID token>`.
+
+| Method | Path | Access |
+| ------ | ---- | ------ |
+| `POST` | `/auth/session` | Any signed-in identity. Creates the user on first sign-in and returns the profile plus admin context |
+| `GET` / `PATCH` | `/users/me` | Participant. View or update own profile (`missingFields` / `profileComplete` included) |
+| `GET` | `/users/:id` | The owner, or a super admin |
+| `PATCH` | `/users/:id` | The owner only (anyone else gets 403) |
+| `GET` | `/admins/me` | Active admins (deleted admins get 403 `ADMIN_REMOVED`) |
+| `GET` `POST` | `/admins` | Super admin. `POST` takes `email`, `festID`, `isSuperAdmin`, `allowedToModifyContent`; the Firebase uid is looked up by email |
+| `GET` `PATCH` `DELETE` | `/admins/:id` | Super admin (`DELETE` is a soft delete) |
+| `GET` | `/fests/:festId/admins` | Admin of that fest, or a super admin |
+
+Auth failures use `error.code`: `AUTH_REQUIRED`, `TOKEN_MALFORMED`, `TOKEN_INVALID`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `USER_DISABLED` (401); `USER_NOT_PROVISIONED`, `ADMIN_REQUIRED`, `ADMIN_REMOVED`, `SUPER_ADMIN_REQUIRED`, `FEST_SCOPE_FORBIDDEN`, `CONTENT_EDIT_FORBIDDEN`, `NOT_OWNER` (403); `AUTH_NOT_CONFIGURED` (503).
+
+**Protecting new routes.** Put `authenticate` first, then a guard from `@/middlewares`: `requireParticipant`, `requireAdmin`, `requireSuperAdmin`, `requireFestAdmin('festId')`, `requireContentEditor('festId')`. All rules live in `src/services/authorization.ts`; do not re-implement permission checks in controllers.
+
+**Environment.** `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (service account, keep the `\n` escapes) and `CLIENT_ORIGIN` (CORS, default `http://localhost:3000`). Never commit `.env`.
+
+**First super admin.** Sign in once, then run `npm run admin:seed -- you@example.com`.
 
 ### 3. Demo / Test (`/test`)
 - `GET /test` - Documentation of test validation endpoints and schemas

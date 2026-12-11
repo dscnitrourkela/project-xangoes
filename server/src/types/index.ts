@@ -1,4 +1,5 @@
 export type { EnvConfig } from './env.types';
+export type { AuthContext } from './auth.types';
 
 // API Response Types
 export interface ApiResponse<T = any> {
@@ -29,7 +30,7 @@ export interface AuthUser {
     id: string;
     email: string;
     name: string | null;
-    mobile: string;
+    mobile: string | null;
     college: string | null;
     festID: string | null;
     hasPaid: boolean | null;

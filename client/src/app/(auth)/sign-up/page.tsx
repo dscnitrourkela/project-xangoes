@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, AlertCircle } from "lucide-react";
 
+import { AuthPanel } from "@/components/auth-panel";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ export default function SignUpPage() {
     const router = useRouter();
     const { signup } = useAuth();
 
+    const [authMode, setAuthMode] = useState<"portal" | "firebase">("portal");
     const [formData, setFormData] = useState<SignUpInput>({
         name: "",
         email: "",
@@ -57,7 +59,6 @@ export default function SignUpPage() {
         setFormError(null);
         setFieldErrors({});
 
-        // Client-side Zod validation
         const result = signUpSchema.safeParse(formData);
         if (!result.success) {
             const formattedErrors: Record<string, string> = {};
@@ -75,7 +76,6 @@ export default function SignUpPage() {
         try {
             const createdUser = await signup(result.data);
 
-            // Redirect based on role
             if (
                 createdUser.role === "admin" ||
                 createdUser.role === "super_admin"
@@ -123,128 +123,152 @@ export default function SignUpPage() {
                         <CardDescription>
                             Join college fests, register for events, and manage activities
                         </CardDescription>
+                        <div className="grid grid-cols-2 gap-2 pt-3">
+                            <Button
+                                type="button"
+                                variant={authMode === "portal" ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => setAuthMode("portal")}
+                            >
+                                Portal Sign-Up
+                            </Button>
+                            <Button
+                                type="button"
+                                variant={authMode === "firebase" ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => setAuthMode("firebase")}
+                            >
+                                Firebase / Google
+                            </Button>
+                        </div>
                     </CardHeader>
 
                     <CardContent>
-                        {formError && (
-                            <div
-                                role="alert"
-                                className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2"
-                            >
-                                <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-                                <div>{formError}</div>
-                            </div>
-                        )}
-
-                        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                            <Input
-                                id="signup-name"
-                                name="name"
-                                label="Full Name"
-                                placeholder="Jane Doe"
-                                value={formData.name}
-                                onChange={handleChange}
-                                error={fieldErrors.name}
-                                required
-                                disabled={isSubmitting}
-                                autoComplete="name"
-                            />
-
-                            <Input
-                                id="signup-email"
-                                name="email"
-                                type="email"
-                                label="Email address"
-                                placeholder="jane@nitrourkela.ac.in"
-                                value={formData.email}
-                                onChange={handleChange}
-                                error={fieldErrors.email}
-                                required
-                                disabled={isSubmitting}
-                                autoComplete="email"
-                            />
-
-                            <Input
-                                id="signup-mobile"
-                                name="mobile"
-                                type="tel"
-                                label="Mobile Number"
-                                placeholder="9876543210"
-                                value={formData.mobile}
-                                onChange={handleChange}
-                                error={fieldErrors.mobile}
-                                helperText="10-digit primary mobile contact"
-                                required
-                                disabled={isSubmitting}
-                                autoComplete="tel"
-                            />
-
-                            <div className="space-y-1.5">
-                                <label
-                                    htmlFor="signup-role"
-                                    className="text-sm font-medium leading-none text-foreground flex items-center justify-between"
-                                >
-                                    <span>
-                                        Account Role <span className="text-destructive">*</span>
-                                    </span>
-                                </label>
-                                <select
-                                    id="signup-role"
-                                    name="role"
-                                    value={formData.role}
-                                    onChange={handleChange}
-                                    disabled={isSubmitting}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    <option value="user">Participant / Student</option>
-                                    <option value="admin">Fest Organizer / Admin</option>
-                                </select>
-                            </div>
-
-                            <Input
-                                id="signup-password"
-                                name="password"
-                                label="Password"
-                                placeholder="••••••••"
-                                isPassword
-                                value={formData.password}
-                                onChange={handleChange}
-                                error={fieldErrors.password}
-                                helperText="At least 8 chars, 1 uppercase, 1 lowercase, 1 number"
-                                required
-                                disabled={isSubmitting}
-                                autoComplete="new-password"
-                            />
-
-                            <Input
-                                id="signup-confirm-password"
-                                name="confirmPassword"
-                                label="Confirm Password"
-                                placeholder="••••••••"
-                                isPassword
-                                value={formData.confirmPassword}
-                                onChange={handleChange}
-                                error={fieldErrors.confirmPassword}
-                                required
-                                disabled={isSubmitting}
-                                autoComplete="new-password"
-                            />
-
-                            <Button
-                                type="submit"
-                                className="w-full mt-2 font-medium"
-                                disabled={isSubmitting}
-                            >
-                                {isSubmitting ? (
-                                    <>
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Creating account...
-                                    </>
-                                ) : (
-                                    "Create Account"
+                        {authMode === "firebase" ? (
+                            <AuthPanel mode="sign-up" />
+                        ) : (
+                            <>
+                                {formError && (
+                                    <div
+                                        role="alert"
+                                        className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2"
+                                    >
+                                        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                                        <div>{formError}</div>
+                                    </div>
                                 )}
-                            </Button>
-                        </form>
+
+                                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                                    <Input
+                                        id="signup-name"
+                                        name="name"
+                                        label="Full Name"
+                                        placeholder="Jane Doe"
+                                        value={formData.name}
+                                        onChange={handleChange}
+                                        error={fieldErrors.name}
+                                        required
+                                        disabled={isSubmitting}
+                                        autoComplete="name"
+                                    />
+
+                                    <Input
+                                        id="signup-email"
+                                        name="email"
+                                        type="email"
+                                        label="Email address"
+                                        placeholder="jane@nitrourkela.ac.in"
+                                        value={formData.email}
+                                        onChange={handleChange}
+                                        error={fieldErrors.email}
+                                        required
+                                        disabled={isSubmitting}
+                                        autoComplete="email"
+                                    />
+
+                                    <Input
+                                        id="signup-mobile"
+                                        name="mobile"
+                                        type="tel"
+                                        label="Mobile Number"
+                                        placeholder="9876543210"
+                                        value={formData.mobile}
+                                        onChange={handleChange}
+                                        error={fieldErrors.mobile}
+                                        helperText="10-digit primary mobile contact"
+                                        required
+                                        disabled={isSubmitting}
+                                        autoComplete="tel"
+                                    />
+
+                                    <div className="space-y-1.5">
+                                        <label
+                                            htmlFor="signup-role"
+                                            className="text-sm font-medium leading-none text-foreground flex items-center justify-between"
+                                        >
+                                            <span>
+                                                Account Role <span className="text-destructive">*</span>
+                                            </span>
+                                        </label>
+                                        <select
+                                            id="signup-role"
+                                            name="role"
+                                            value={formData.role}
+                                            onChange={handleChange}
+                                            disabled={isSubmitting}
+                                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <option value="user">Participant / Student</option>
+                                            <option value="admin">Fest Organizer / Admin</option>
+                                        </select>
+                                    </div>
+
+                                    <Input
+                                        id="signup-password"
+                                        name="password"
+                                        label="Password"
+                                        placeholder="••••••••"
+                                        isPassword
+                                        value={formData.password}
+                                        onChange={handleChange}
+                                        error={fieldErrors.password}
+                                        helperText="At least 8 chars, 1 uppercase, 1 lowercase, 1 number"
+                                        required
+                                        disabled={isSubmitting}
+                                        autoComplete="new-password"
+                                    />
+
+                                    <Input
+                                        id="signup-confirm-password"
+                                        name="confirmPassword"
+                                        label="Confirm Password"
+                                        placeholder="••••••••"
+                                        isPassword
+                                        value={formData.confirmPassword}
+                                        onChange={handleChange}
+                                        error={fieldErrors.confirmPassword}
+                                        required
+                                        disabled={isSubmitting}
+                                        autoComplete="new-password"
+                                    />
+
+                                    <Button
+                                        type="submit"
+                                        className="w-full mt-2 font-medium"
+                                        disabled={isSubmitting}
+                                    >
+                                        {isSubmitting ? (
+                                            <>
+                                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                Creating account...
+                                            </>
+                                        ) : (
+                                            "Create Account"
+                                        )}
+                                    </Button>
+                                </form>
+                            </>
+                        )}
                     </CardContent>
 
                     <CardFooter className="flex justify-center border-t border-border py-4">

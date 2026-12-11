@@ -1,23 +1,35 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
+import { env } from './config/env';
 import {
-  errorHandler,
-  notFoundHandler,
+    errorHandler,
+    notFoundHandler,
 } from './middlewares';
-import { routes } from './routes';
 import { rateLimit } from './middlewares/rateLimit';
+import { routes } from './routes';
 
 const app = new Hono();
 
+// CORS: allow the web client to call the API with a Bearer token
+app.use(
+    '*',
+    cors({
+        origin: (env.CLIENT_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()),
+        allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
+        allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    })
+);
+
 // Middleware
-app.use("*", logger());
+app.use('*', logger());
 
 // Rate limiting middleware
 app.use('*', rateLimit);
 
 // Routes
-app.route("/", routes);
+app.route('/', routes);
 
 // 404 handler for unmatched routes
 app.notFound(notFoundHandler);
