@@ -9,7 +9,7 @@ const envSchema = z.object({
     PORT: z
         .string()
         .optional()
-        .default('3000')
+        .default('5000')
         .transform((val) => parseInt(val, 10))
         .pipe(z.number().positive()),
     NODE_ENV: z
@@ -30,16 +30,9 @@ const envSchema = z.object({
         .default('60')
         .transform((val) => parseInt(val, 10))
         .pipe(z.number().positive()),
-    GOOGLE_CLIENT_ID: z
-        .string()
-        .min(1, 'GOOGLE_CLIENT_ID is required'),
-    GOOGLE_CLIENT_SECRET: z
-        .string()
-        .min(1, 'GOOGLE_CLIENT_SECRET is required'),
-    GOOGLE_REDIRECT_URI: z
-        .string()
-        .min(1, 'GOOGLE_REDIRECT_URI is required')
-        .url('GOOGLE_REDIRECT_URI must be a valid URL'),
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    GOOGLE_REDIRECT_URI: z.string().optional(),
     // Firebase Admin credentials (service account). Optional at boot so the API can
     // start without them; token verification fails with 503 until they are provided.
     FIREBASE_PROJECT_ID: z.string().optional(),
@@ -85,7 +78,7 @@ export const env: EnvConfig = new Proxy({} as EnvConfig, {
                 parsedEnv = result.data as EnvConfig;
             } else {
                 // Return reasonable fallback if accessing in test or early load
-                if (prop === 'PORT') return parseInt(process.env.PORT || '3000', 10);
+                if (prop === 'PORT') return parseInt(process.env.PORT || '5000', 10);
                 if (prop === 'NODE_ENV') return process.env.NODE_ENV || 'development';
                 if (prop === 'RATE_LIMIT') return parseInt(process.env.RATE_LIMIT || '100', 10);
                 if (prop === 'RATE_LIMIT_WINDOW') return parseInt(process.env.RATE_LIMIT_WINDOW || '60', 10);
