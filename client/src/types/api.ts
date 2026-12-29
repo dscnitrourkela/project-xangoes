@@ -33,7 +33,7 @@ export interface User {
     mobile?: string;
     college?: string;
     rollNumber?: string;
-    festID?: string;
+    festID?: string | null;
 }
 
 export interface AuthResponseData {

@@ -5,14 +5,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
     Calendar,
+    Code2,
     CreditCard,
     ExternalLink,
+    Handshake,
     LayoutDashboard,
     LogOut,
+    ShieldCheck,
     Sparkles,
     Users,
     X,
 } from "lucide-react";
+
+import { XangoesLogo } from "@/components/xangoes-logo";
 
 import { useAuth } from "@/context/auth-context";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +49,12 @@ export const ADMIN_NAV_ITEMS = [
         description: "Competitions & activities",
     },
     {
+        label: "Sponsors",
+        href: "/admin/sponsors",
+        icon: Handshake,
+        description: "Sponsors & partners",
+    },
+    {
         label: "Registrations",
         href: "/admin/registrations",
         icon: Users,
@@ -54,6 +65,20 @@ export const ADMIN_NAV_ITEMS = [
         href: "/admin/transactions",
         icon: CreditCard,
         description: "Payments and verification",
+    },
+    {
+        label: "Access & Roles",
+        href: "/admin/admins",
+        icon: ShieldCheck,
+        description: "Assign fest admins",
+        developerOnly: true,
+    },
+    {
+        label: "Developer API",
+        href: "/admin/developer",
+        icon: Code2,
+        description: "API endpoints & payment gateway",
+        developerOnly: true,
     },
 ];
 
@@ -83,15 +108,12 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                 <div className="flex h-16 items-center justify-between border-b border-border px-6">
                     <Link
                         href="/admin"
-                        className="flex items-center gap-2 font-bold tracking-tight text-foreground hover:opacity-85 transition-opacity"
+                        className="flex flex-col hover:opacity-85 transition-opacity"
                     >
-                        <span className="bg-primary text-primary-foreground h-8 w-8 rounded-md flex items-center justify-center font-extrabold text-sm shadow-sm">
-                            PX
+                        <XangoesLogo size="sm" />
+                        <span className="text-[10px] text-muted-foreground font-medium mt-1 pl-6">
+                            DSC Admin Console
                         </span>
-                        <div className="flex flex-col">
-                            <span className="text-sm font-bold leading-none">Project Xangoes</span>
-                            <span className="text-[10px] text-muted-foreground font-mono mt-0.5">Admin Console</span>
-                        </div>
                     </Link>
 
                     {/* Mobile Close Button */}
@@ -113,9 +135,9 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                         <div className="mt-2 flex items-center gap-2">
                             <Badge
                                 variant={role === "super_admin" ? "destructive" : "info"}
-                                className="text-[10px] px-1.5 py-0 capitalize"
+                                className="text-[10px] px-1.5 py-0"
                             >
-                                {role.replace("_", " ")}
+                                {role === "super_admin" ? "Developer" : "Fest Organiser"}
                             </Badge>
                         </div>
                     </div>
@@ -127,7 +149,9 @@ export function AdminSidebar({ open, onClose }: AdminSidebarProps) {
                         Admin Navigation
                     </p>
 
-                    {ADMIN_NAV_ITEMS.map((item) => {
+                    {ADMIN_NAV_ITEMS.filter(
+                        (item) => !("developerOnly" in item && item.developerOnly) || role === "super_admin"
+                    ).map((item) => {
                         const isActive = item.exact
                             ? pathname === item.href
                             : pathname.startsWith(item.href);

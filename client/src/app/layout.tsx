@@ -8,8 +8,8 @@ import { AuthProvider } from "@/context/auth-context";
 import { geist, inter } from "@/fonts";
 
 export const metadata: Metadata = {
-    title: "Project Xangoes",
-    description: "Project Xangoes",
+    title: "Xangoes",
+    description: "Xangoes — Admin Console for Campus Fests by GDSC NIT Rourkela",
 };
 
 export default function RootLayout({
@@ -20,10 +20,11 @@ export default function RootLayout({
     return (
         <html lang="en" suppressHydrationWarning>
             <body className={`${geist.variable} ${inter.variable} antialiased`}>
+                <div className="dsc-stripe" aria-hidden="true" />
                 <ThemeProvider
                     attribute="class"
-                    defaultTheme="system"
-                    enableSystem
+                    defaultTheme="light"
+                    enableSystem={false}
                     disableTransitionOnChange
                 >
                     <AuthProvider>

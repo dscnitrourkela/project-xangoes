@@ -11,7 +11,9 @@
     "db:generate": "bunx drizzle-kit generate",
     "db:migrate": "bunx drizzle-kit migrate",
     "db:studio": "bunx drizzle-kit studio",
-    "admin:seed": "tsx scripts/create-super-admin.ts"
+    "admin:seed": "tsx scripts/create-super-admin.ts",
+    "seed:nitrutsav": "tsx scripts/seed-nitrutsav.ts",
+    "seed:sponsors": "tsx scripts/seed-sponsors.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.4",

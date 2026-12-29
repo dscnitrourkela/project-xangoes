@@ -12,11 +12,20 @@ import { routes } from './routes';
 
 const app = new Hono();
 
-// CORS: allow the web client to call the API with a Bearer token
+const allowedOrigins = (env.CLIENT_ORIGIN || 'http://localhost:3000,http://localhost:3001')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+// CORS: allow the web and admin clients to call the API with a Bearer token
 app.use(
     '*',
     cors({
-        origin: (env.CLIENT_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()),
+        origin: (origin) => {
+            if (!origin) return origin;
+            const normalized = origin.replace(/\/+$/, '');
+            return allowedOrigins.includes(normalized) ? origin : null;
+        },
         allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
         allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     })

@@ -32,7 +32,7 @@ export async function apiFetch<T>(
     path: string,
     init: RequestInit = {}
 ): Promise<{ status: number; body: ApiEnvelope<T> }> {
-    const token = await auth.currentUser?.getIdToken();
+    const token = await auth?.currentUser?.getIdToken();
     const res = await fetch(`${API_URL}${path}`, {
         ...init,
         headers: {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiClient } from "@/lib/api-client";
 import { getStoredItem, removeStoredItem, setStoredItem } from "@/lib/storage";
 import { AuthResponseData, LoginInput, SignUpInput, User, UserRole } from "@/types/api";
@@ -25,6 +25,7 @@ interface AuthContextType {
     signup: (data: SignUpInput) => Promise<User>;
     logout: () => void;
     setRole: (role: UserRole) => void;
+    syncSession: (user: User, token: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -113,6 +114,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStoredItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
     };
 
+    const syncSession = useCallback((nextUser: User, nextToken: string): void => {
+        setUser(nextUser);
+        setTokenState(nextToken);
+        apiClient.setToken(nextToken);
+        setStoredItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+        setIsLoading(false);
+    }, []);
+
     const role: UserRole = user ? user.role : "guest";
     const isAuthenticated = !!user && !!token;
 
@@ -128,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 signup,
                 logout,
                 setRole,
+                syncSession,
             }}
         >
             {children}

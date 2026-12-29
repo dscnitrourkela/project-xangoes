@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
     createUserWithEmailAndPassword,
@@ -11,15 +11,25 @@ import {
     signOut,
     type User,
 } from "firebase/auth";
+import { ShieldAlert } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/auth-context";
 import { createSession, type SessionData } from "@/lib/api";
 import { auth } from "@/lib/firebase";
+import type { UserRole } from "@/types/api";
 
 type Mode = "login" | "sign-up";
 
-/** Minimal Firebase auth UI: signs in, then registers the user with the server. */
+/**
+ * Xangoes Admin-only Firebase Auth UI.
+ * Only accounts granted `admin` or `super_admin` by a Super Admin may enter.
+ * Fest participants sign in on the fest website itself (not here).
+ */
 export function AuthPanel({ mode }: { mode: Mode }) {
+    const router = useRouter();
+    const { syncSession, logout } = useAuth();
     const [user, setUser] = useState<User | null>(null);
     const [ready, setReady] = useState(false);
     const [email, setEmail] = useState("");
@@ -28,24 +38,59 @@ export function AuthPanel({ mode }: { mode: Mode }) {
     const [error, setError] = useState<string | null>(null);
     const [session, setSession] = useState<SessionData | null>(null);
 
-    // Keep the server in sync whenever Firebase reports a signed-in user
-    useEffect(
-        () =>
-            onAuthStateChanged(auth, async (next) => {
-                setUser(next);
-                setReady(true);
-                if (!next) return setSession(null);
+    useEffect(() => {
+        if (!auth) {
+            setReady(true);
+            return;
+        }
+        return onAuthStateChanged(auth, async (next) => {
+            setUser(next);
+            setReady(true);
+            if (!next) {
+                setSession(null);
+                return;
+            }
 
-                const { status, body } = await createSession();
+            try {
+                const [{ status, body }, token] = await Promise.all([
+                    createSession(),
+                    next.getIdToken(),
+                ]);
+
                 if (body.success && body.data) {
-                    setSession(body.data);
+                    const data = body.data;
+                    setSession(data);
                     setError(null);
+
+                    if (data.admin) {
+                        const resolvedRole: UserRole = data.admin.isSuperAdmin
+                            ? "super_admin"
+                            : "admin";
+
+                        syncSession(
+                            {
+                                id: data.user.id,
+                                email: data.user.email,
+                                name: data.user.name || next.displayName || data.user.email,
+                                role: resolvedRole,
+                                mobile: data.user.mobile ?? undefined,
+                                college: data.user.college ?? undefined,
+                                festID: data.admin.festID ?? null,
+                            },
+                            token
+                        );
+                    } else {
+                        // Do not keep a participant session inside the Xangoes Admin console
+                        logout();
+                    }
                 } else {
                     setError(`Server rejected session (${status}): ${body.message}`);
                 }
-            }),
-        []
-    );
+            } catch (err) {
+                setError(err instanceof Error ? err.message : "Failed to contact server");
+            }
+        });
+    }, [syncSession, logout]);
 
     async function run(action: () => Promise<unknown>) {
         setBusy(true);
@@ -61,54 +106,132 @@ export function AuthPanel({ mode }: { mode: Mode }) {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!auth) {
+            setError("Firebase is not configured in this environment.");
+            return;
+        }
+        const firebaseAuth = auth;
         run(() =>
             mode === "sign-up"
-                ? createUserWithEmailAndPassword(auth, email, password)
-                : signInWithEmailAndPassword(auth, email, password)
+                ? createUserWithEmailAndPassword(firebaseAuth, email, password)
+                : signInWithEmailAndPassword(firebaseAuth, email, password)
         );
     };
 
-    const google = () => run(() => signInWithPopup(auth, new GoogleAuthProvider()));
+    const google = () => {
+        if (!auth) {
+            setError("Firebase is not configured in this environment.");
+            return;
+        }
+        const firebaseAuth = auth;
+        return run(() => signInWithPopup(firebaseAuth, new GoogleAuthProvider()));
+    };
 
-    if (!ready) return <p className="p-8">Loading…</p>;
+    const handleSignOut = async () => {
+        logout();
+        if (auth) await signOut(auth);
+        setSession(null);
+    };
+
+    if (!ready) return <p className="p-6 text-sm text-muted-foreground text-center">Loading…</p>;
 
     if (user) {
+        const isSuperAdmin = !!session?.admin?.isSuperAdmin;
+        const isAdmin = !!session?.admin;
+
         return (
-            <main className="mx-auto flex max-w-md flex-col gap-4 p-8">
-                <h1 className="text-2xl font-semibold">Signed in</h1>
-                <p className="text-sm">
-                    Firebase user: <strong>{user.email}</strong>
+            <div className="flex flex-col gap-4">
+                <p className="text-sm text-muted-foreground text-center">
+                    Signed in as <strong className="text-foreground">{user.email}</strong>
                 </p>
+
                 {session ? (
-                    <div className="rounded-md border p-4 text-sm">
-                        <p className="mb-2 font-medium">Server session</p>
-                        <pre className="overflow-x-auto whitespace-pre-wrap">
-                            {JSON.stringify(session, null, 2)}
-                        </pre>
-                    </div>
+                    isAdmin ? (
+                        <div className="rounded-xl border border-border bg-muted/40 p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-medium text-foreground">
+                                    {session.user.name || session.user.email}
+                                </span>
+                                <Badge variant={isSuperAdmin ? "destructive" : "info"}>
+                                    {isSuperAdmin ? "Super Admin" : "Admin"}
+                                </Badge>
+                            </div>
+                            {!isSuperAdmin && session.admin?.festID && (
+                                <p className="text-xs text-muted-foreground">
+                                    Linked fest:{" "}
+                                    <code className="text-foreground font-semibold">
+                                        {session.admin.festID}
+                                    </code>
+                                </p>
+                            )}
+                            <div className="flex flex-col gap-2 pt-1">
+                                <Button onClick={() => router.push("/admin")}>
+                                    Open Admin Console
+                                </Button>
+                                {isSuperAdmin && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => router.push("/admin/developer")}
+                                    >
+                                        Open Developer API Hub
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="rounded-xl border border-[#EA4335]/30 bg-[#EA4335]/10 p-4 space-y-2 text-sm">
+                            <div className="flex items-center gap-2 font-semibold text-[#EA4335]">
+                                <ShieldAlert className="h-4 w-4 shrink-0" />
+                                <span>Admin access required</span>
+                            </div>
+                            <p className="text-xs text-foreground/80">
+                                <strong>Xangoes</strong> is strictly for <strong>Admins</strong> and{" "}
+                                <strong>Super Admins</strong>. Participant sign-in happens directly on
+                                the fest website.
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                If you are a fest organiser, ask a Super Admin to grant access to{" "}
+                                <strong>{user.email}</strong>.
+                            </p>
+                        </div>
+                    )
                 ) : (
-                    !error && <p className="text-sm">Contacting server…</p>
+                    !error && (
+                        <p className="text-sm text-muted-foreground text-center">
+                            Verifying admin permissions…
+                        </p>
+                    )
                 )}
-                {error && <p className="text-sm text-red-500">{error}</p>}
-                <Button variant="outline" onClick={() => signOut(auth)}>
+
+                {error && <p className="text-sm text-[#EA4335] text-center">{error}</p>}
+                <Button variant="outline" onClick={handleSignOut}>
                     Sign out
                 </Button>
-            </main>
+            </div>
         );
     }
 
     const isSignUp = mode === "sign-up";
     return (
-        <main className="mx-auto flex max-w-md flex-col gap-4 p-8">
-            <h1 className="text-2xl font-semibold">{isSignUp ? "Create account" : "Log in"}</h1>
+        <div className="flex flex-col gap-4">
+            <Button onClick={google} disabled={busy} className="w-full">
+                Continue with Google
+            </Button>
+
+            <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-border" />
+                <span className="mx-3 shrink text-xs text-muted-foreground">or email</span>
+                <div className="flex-grow border-t border-border" />
+            </div>
+
             <form onSubmit={submit} className="flex flex-col gap-3">
                 <input
                     type="email"
                     required
-                    placeholder="Email"
+                    placeholder="Admin email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="h-10 rounded-md border bg-background px-3 text-sm"
+                    className="h-10 rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
                 <input
                     type="password"
@@ -117,22 +240,13 @@ export function AuthPanel({ mode }: { mode: Mode }) {
                     placeholder="Password (min 6 characters)"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="h-10 rounded-md border bg-background px-3 text-sm"
+                    className="h-10 rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
-                <Button type="submit" disabled={busy}>
-                    {isSignUp ? "Sign up" : "Log in"}
+                <Button type="submit" variant="outline" disabled={busy}>
+                    {isSignUp ? "Register email" : "Sign in with email"}
                 </Button>
             </form>
-            <Button variant="outline" onClick={google} disabled={busy}>
-                Continue with Google
-            </Button>
-            {error && <p className="text-sm text-red-500">{error}</p>}
-            <p className="text-sm">
-                {isSignUp ? "Already have an account? " : "New here? "}
-                <Link className="underline" href={isSignUp ? "/login" : "/sign-up"}>
-                    {isSignUp ? "Log in" : "Sign up"}
-                </Link>
-            </p>
-        </main>
+            {error && <p className="text-sm text-[#EA4335] text-center">{error}</p>}
+        </div>
     );
 }

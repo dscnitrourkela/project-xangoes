@@ -8,6 +8,7 @@ import { events } from "@/db/schema/event";
 import { users } from "@/db/schema/user";
 import { AuthUser } from "@/types";
 import { createError } from "@/middlewares";
+import { notificationService } from "./notification.service";
 
 export interface CreateTeamInput {
     name: string;
@@ -313,6 +314,14 @@ export class TeamService {
                 updatedAt: new Date(),
             })
             .returning();
+
+        await notificationService.notifySafely({
+            userID: targetUserId,
+            title: "Team Invitation Received",
+            message: `${leadUser.name || "A team lead"} invited you to join team "${team.name}".`,
+            type: "TEAM_INVITE",
+            link: "/dashboard",
+        });
 
         return {
             invitation,
