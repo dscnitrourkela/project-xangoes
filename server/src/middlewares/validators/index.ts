@@ -4,3 +4,8 @@ export * from './admin';
 export * from './registration.validator';
 export * from './team.validator';
 export * from './transaction.validator';
+export * from './fest.validator';
+export * from './club.validator';
+export * from './event.validator';
+export * from './institute.validator';
+export * from './notification.validator';

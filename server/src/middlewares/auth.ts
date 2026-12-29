@@ -43,12 +43,12 @@ const createMockUser = (identifier: string): AuthUser => ({
     firebaseId: identifier,
 });
 
-const createMockAdmin = (identifier: string): AuthAdmin => ({
+const createMockAdmin = (identifier: string, festId?: string | null): AuthAdmin => ({
     id: identifier,
     email: `${identifier}@example.com`,
     firebaseId: identifier,
-    isSuperAdmin: true,
-    festID: null,
+    isSuperAdmin: !festId,
+    festID: festId ?? null,
     isDeleted: false,
     allowedToModifyContent: true,
 });
@@ -271,12 +271,14 @@ export async function requireAdmin(c: Context, next: Next) {
                 // Fall through
             }
             if (!admin && (process.env.NODE_ENV === 'test' || id.startsWith('mock-admin') || id.startsWith('test-admin'))) {
-                admin = createMockAdmin(id);
+                const festScopeHeader = c.req.header('x-fest-id')?.trim() || null;
+                admin = createMockAdmin(id, festScopeHeader);
             }
         } else if (authHeader?.startsWith('Bearer ')) {
             const token = authHeader.substring(7).trim();
             if (token.startsWith('mock-admin') || token.startsWith('test-admin')) {
-                admin = createMockAdmin(token);
+                const festScopeHeader = c.req.header('x-fest-id')?.trim() || null;
+                admin = createMockAdmin(token, festScopeHeader);
             } else if (token) {
                 const auth = await resolveFirebaseContext(token);
                 c.set(AUTH_KEY, auth);
@@ -321,6 +323,42 @@ export async function requireAdmin(c: Context, next: Next) {
     }
 
     await next();
+}
+
+/**
+ * Requires a Developer (super_admin) after `requireAdmin`.
+ * Developers control all fests, integrations, and the API reference hub.
+ */
+export async function requireDeveloper(c: Context, next: Next) {
+    const admin = c.get('admin');
+    if (!admin || admin.isDeleted || !admin.isSuperAdmin) {
+        throw createError.forbidden(
+            'Developer (super admin) access required for this action.',
+            { code: 'DEVELOPER_REQUIRED' }
+        );
+    }
+    await next();
+}
+
+/**
+ * Requires either a Developer (super_admin) OR a Fest Organiser assigned to
+ * the fest in route param `param`. Place after `requireAdmin`.
+ */
+export function requireFestScope(param = 'festId') {
+    return async (c: Context, next: Next) => {
+        const admin = c.get('admin');
+        const festId = getParam(c, param);
+        if (!admin || admin.isDeleted) {
+            throw createError.forbidden('Administrator access required.', { code: 'ADMIN_REQUIRED' });
+        }
+        if (!admin.isSuperAdmin && admin.festID !== festId) {
+            throw createError.forbidden(
+                'Fest organisers can only modify their assigned fest.',
+                { code: 'FEST_SCOPE_FORBIDDEN' }
+            );
+        }
+        await next();
+    };
 }
 
 export { canAccessFest };

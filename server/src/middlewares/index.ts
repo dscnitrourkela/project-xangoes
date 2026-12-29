@@ -19,7 +19,9 @@ export {
     requireAdmin,
     requireAuth,
     requireContentEditor,
+    requireDeveloper,
     requireFestAdmin,
+    requireFestScope,
     requireParticipant,
     requireSuperAdmin,
 } from './auth';

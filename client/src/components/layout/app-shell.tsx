@@ -4,12 +4,15 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+    Calendar,
     Compass,
     LayoutDashboard,
     LogIn,
     LogOut,
     Menu,
     Shield,
+    Sparkles,
+    User,
     UserCheck,
     UserPlus,
     X,
@@ -28,6 +31,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { XangoesLogo } from "@/components/xangoes-logo";
 import { cn } from "@/lib/utils";
 
 /**
@@ -48,16 +52,28 @@ export interface NavItem {
 const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     guest: [
         { label: "Home", href: "/", icon: Compass },
+        { label: "Fests", href: "/fests", icon: Sparkles },
+        { label: "Events", href: "/events", icon: Calendar },
     ],
     user: [
         { label: "Home", href: "/", icon: Compass },
+        { label: "Fests", href: "/fests", icon: Sparkles },
+        { label: "Events", href: "/events", icon: Calendar },
+        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+        { label: "Profile", href: "/profile", icon: User },
     ],
     admin: [
         { label: "Home", href: "/", icon: Compass },
+        { label: "Fests", href: "/fests", icon: Sparkles },
+        { label: "Events", href: "/events", icon: Calendar },
+        { label: "Dashboard", href: "/dashboard", icon: User },
         { label: "Admin Dashboard", href: "/admin", icon: LayoutDashboard },
     ],
     super_admin: [
         { label: "Home", href: "/", icon: Compass },
+        { label: "Fests", href: "/fests", icon: Sparkles },
+        { label: "Events", href: "/events", icon: Calendar },
+        { label: "Dashboard", href: "/dashboard", icon: User },
         { label: "Admin Dashboard", href: "/admin", icon: LayoutDashboard },
     ],
 };
@@ -88,7 +104,7 @@ export function AppShell({ children }: AppShellProps) {
                                 <span className="bg-primary text-primary-foreground h-8 w-8 rounded-md flex items-center justify-center font-extrabold text-sm shadow-sm">
                                     PX
                                 </span>
-                                <span>Project Xangoes</span>
+                                <XangoesLogo size="sm" />
                             </Link>
 
                             {/* Desktop Navigation Links (Role-Aware) */}
@@ -325,7 +341,7 @@ export function AppShell({ children }: AppShellProps) {
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
                     <div className="text-center">
                         <p className="text-xs text-muted-foreground">
-                            Project Xangoes &bull; DSC NIT Rourkela
+                            Xangoes &bull; DSC NIT Rourkela
                         </p>
                     </div>
                 </div>

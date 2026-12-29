@@ -74,8 +74,11 @@ export const validateRequest = (
                     throw new Error(`Invalid validation target: ${target}`);
             }
 
-            // Validate the extracted data against the schema
-            await schema.parseAsync(dataToValidate);
+            // Validate the extracted data against the schema and attach parsed values
+            const parsed = await schema.parseAsync(dataToValidate);
+            if (target === "body") c.set("validatedBody", parsed);
+            if (target === "query") c.set("validatedQuery", parsed);
+            if (target === "params") c.set("validatedParams", parsed);
         } catch (error) {
             if (error instanceof ZodError) {
                 // Format Zod validation errors into a consistent structure

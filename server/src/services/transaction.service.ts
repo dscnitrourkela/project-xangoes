@@ -9,6 +9,7 @@ import { AuthUser, AuthAdmin, TransactionStatus, TransactionType } from "@/types
 import { createError } from "@/middlewares";
 import { paymentService } from "./payment/payment.service";
 import { evidenceStorage } from "./storage/storage.service";
+import { notificationService } from "./notification.service";
 
 export interface CreateTransactionInput {
     amount: number;
@@ -406,6 +407,15 @@ export class TransactionService {
                     transaction: approvedTx,
                     message: "Transaction approved and verified successfully. Related registrations confirmed.",
                 };
+            }).then(async (res) => {
+                await notificationService.notifySafely({
+                    userID: transaction.userID,
+                    title: "Payment Verified",
+                    message: `Your payment of ₹${transaction.amount} (${transaction.type}) has been verified.`,
+                    type: "PAYMENT",
+                    link: "/dashboard",
+                });
+                return res;
             });
         } else {
             // Reject workflow
@@ -428,6 +438,15 @@ export class TransactionService {
                     transaction: rejectedTx,
                     message: "Transaction rejected. Reason recorded and exposed to participant.",
                 };
+            }).then(async (res) => {
+                await notificationService.notifySafely({
+                    userID: transaction.userID,
+                    title: "Payment Rejected",
+                    message: `Your payment of ₹${transaction.amount} was rejected: ${rejectionReason || "Evidence could not be verified."}`,
+                    type: "PAYMENT",
+                    link: "/dashboard",
+                });
+                return res;
             });
         }
     }

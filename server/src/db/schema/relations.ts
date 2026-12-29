@@ -5,6 +5,7 @@ import { events } from './event';
 import { eventRegistrations } from './eventRegistration';
 import { fests } from './fest';
 import { institutes } from './institute';
+import { notifications } from './notification';
 import { teams } from './team';
 import { teamInvitations } from './teamInvitation';
 import { transactions } from './transaction';
@@ -25,6 +26,7 @@ export const userRelations = relations(users, ({ one, many }) => ({
     leadTeams: many(teams),
     sentInvitations: many(teamInvitations, { relationName: "invitedBy" }),
     receivedInvitations: many(teamInvitations, { relationName: "targetUser" }),
+    notifications: many(notifications),
 }));
 
 // Fest relations
@@ -127,5 +129,13 @@ export const teamInvitationRelations = relations(teamInvitations, ({ one }) => (
         fields: [teamInvitations.invitedBy],
         references: [users.id],
         relationName: "invitedBy",
+    }),
+}));
+
+// Notification relations
+export const notificationRelations = relations(notifications, ({ one }) => ({
+    user: one(users, {
+        fields: [notifications.userID],
+        references: [users.id],
     }),
 }));

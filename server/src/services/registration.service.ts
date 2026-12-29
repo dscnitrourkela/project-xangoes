@@ -10,6 +10,7 @@ import { transactions } from "@/db/schema/transaction";
 import { users } from "@/db/schema/user";
 import { AuthUser, RegistrationStatus } from "@/types";
 import { createError } from "@/middlewares";
+import { notificationService } from "./notification.service";
 
 export interface CreateRegistrationInput {
     eventID: string;
@@ -246,7 +247,7 @@ export class RegistrationService {
         // 10. Create New Registration in a Database Transaction
         const registrationId = crypto.randomUUID();
 
-        return await db.transaction(async (tx) => {
+        const created = await db.transaction(async (tx) => {
             const [newRegistration] = await tx
                 .insert(eventRegistrations)
                 .values({
@@ -269,6 +270,22 @@ export class RegistrationService {
                         : "Registration confirmed successfully.",
             };
         });
+
+        await notificationService.notifySafely({
+            userID: user.id,
+            title:
+                targetStatus === "PENDING_PAYMENT"
+                    ? "Registration Pending Payment"
+                    : "Registration Confirmed",
+            message:
+                targetStatus === "PENDING_PAYMENT"
+                    ? `Your registration for ${targetEvent.name} is pending payment verification.`
+                    : `You are confirmed for ${targetEvent.name}.`,
+            type: "REGISTRATION",
+            link: `/events/${eventID}`,
+        });
+
+        return created;
     }
 
     /**

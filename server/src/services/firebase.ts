@@ -29,7 +29,7 @@ function getFirebaseApp(): App {
             projectId: FIREBASE_PROJECT_ID,
             clientEmail: FIREBASE_CLIENT_EMAIL,
             // Env files store the key with escaped newlines
-            privateKey: FIREBASE_PRIVATE_KEY.replace(/\n/g, '\n'),
+            privateKey: FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
         }),
     });
     return app;
