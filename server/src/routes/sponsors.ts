@@ -114,7 +114,7 @@ sponsorsRouter.put(
     validateRequest(updateSponsorSchema, "body"),
     asyncHandler(async (c) => {
         const admin = c.get("admin");
-        const id = c.req.param("id");
+        const id = c.req.param("id") ?? "";
         const body = updateSponsorSchema.parse(await c.req.json());
 
         const existing = await db.select().from(sponsors).where(eq(sponsors.id, id)).limit(1);
@@ -141,7 +141,7 @@ sponsorsRouter.delete(
     validateRequest(sponsorIdParamsSchema, "params"),
     asyncHandler(async (c) => {
         const admin = c.get("admin");
-        const id = c.req.param("id");
+        const id = c.req.param("id") ?? "";
 
         const existing = await db.select().from(sponsors).where(eq(sponsors.id, id)).limit(1);
         if (existing.length === 0) throw createError.notFound("Sponsor not found");

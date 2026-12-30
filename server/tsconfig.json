@@ -7,10 +7,10 @@
         "moduleResolution": "bundler",
         "target": "ES2022",
         "module": "ESNext",
-        "types": ["bun", "node"],
         "paths": {
             "@/*": ["./src/*"]
         }
     },
-    "include": ["src/**/*", "test/**/*", "scripts/**/*"]
+    "include": ["src/**/*", "test/**/*", "scripts/**/*"],
+    "exclude": ["src/__tests__"]
 }
